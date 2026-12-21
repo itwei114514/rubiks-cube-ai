@@ -1,104 +1,217 @@
 <!DOCTYPE html>
-<html lang="zh">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>魔方 AI 复原 · 扩散距离 ResMLP</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#101522" />
+<title>魔方 AI 复原 · 拍照导入</title>
 <link rel="stylesheet" href="/ui/style.css" />
 <script type="importmap">
 {
   "imports": {
-    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
-    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+    "three": "/ui/vendor/three.module.js"
   }
 }
 </script>
 </head>
 <body>
   <div id="app">
-    <div id="sidebar">
-      <h1>魔方 AI 复原</h1>
-      <p class="sub">ResMLP 扩散距离 + 束搜索</p>
+    <aside id="sidebar">
+      <header class="app-header">
+        <div>
+          <h1>魔方 AI 复原</h1>
+          <p class="sub">手机拍六面 → 检查纠错 → 3D 求解</p>
+        </div>
+        <span class="badge">基础版</span>
+      </header>
 
-      <div class="group mode-switch">
-        <button id="mode-normal" class="btn mode active">🧊 普通模式</button>
-        <button id="mode-custom" class="btn mode">🎨 自定义模式</button>
+      <div class="mode-switch" role="tablist" aria-label="功能模式">
+        <button id="mode-normal" class="mode" role="tab">🎲 模拟</button>
+        <button id="mode-photo" class="mode active" role="tab">📷 拍照导入</button>
+        <button id="mode-custom" class="mode" role="tab">🎨 手动画盘</button>
       </div>
 
+      <section id="normal-panel" class="panel hidden">
+        <div class="card">
+          <div class="card-title">模拟打乱</div>
+          <div class="button-row three">
+            <button id="btn-scramble" class="btn primary">随机打乱</button>
+            <button id="btn-solve" class="btn primary">AI 复原</button>
+            <button id="btn-reset" class="btn">重置</button>
+          </div>
+          <div class="moves" aria-label="手动转动">
+            <button class="mv" data-move="U">U</button><button class="mv" data-move="U'">U'</button>
+            <button class="mv" data-move="R">R</button><button class="mv" data-move="R'">R'</button>
+            <button class="mv" data-move="F">F</button><button class="mv" data-move="F'">F'</button>
+            <button class="mv" data-move="D">D</button><button class="mv" data-move="D'">D'</button>
+            <button class="mv" data-move="L">L</button><button class="mv" data-move="L'">L'</button>
+            <button class="mv" data-move="B">B</button><button class="mv" data-move="B'">B'</button>
+          </div>
+        </div>
+        <div class="card compact">
+          <label for="scramble-speed">打乱速度：<span id="scramble-speed-val">0.1</span> s/步</label>
+          <input type="range" id="scramble-speed" min="100" max="5000" step="100" value="100" />
+          <label for="solve-speed">复原速度：<span id="solve-speed-val">0.2</span> s/步</label>
+          <input type="range" id="solve-speed" min="100" max="5000" step="100" value="200" />
+        </div>
+      </section>
 
-      <div class="group">
-        <button id="btn-scramble" class="btn primary">🎲 随机打乱</button>
-        <button id="btn-solve" class="btn primary">✨ 复原</button>
-        <button id="btn-reset" class="btn">↺ 重置</button>
-      </div>
+      <section id="photo-panel" class="panel">
+        <div class="card intro-card">
+          <div class="card-title">六面拍摄规则</div>
+          <p class="small-copy">点击任意一面打开相机，把魔方的九张贴纸分别放进实时画面里的 3×3 格子。拍摄后直接统计每格颜色，不再运行深度学习模型。</p>
+          <div class="mini-net" aria-label="标准展开图">
+            <span></span><b class="u">U</b><span></span><span></span>
+            <b class="l">L</b><b class="f">F</b><b class="r">R</b><b class="b">B</b>
+            <span></span><b class="d">D</b><span></span><span></span>
+          </div>
+          <details class="protocol-details">
+            <summary>查看每一面的标准朝向</summary>
+            <ol>
+              <li><b>U 白面</b>：从顶面看，蓝 B 在上，绿 F 在下。</li>
+              <li><b>R 红面</b>：从右侧看，白 U 在上，绿 F 在左。</li>
+              <li><b>F 绿面</b>：从正面看，白 U 在上。</li>
+              <li><b>D 黄面</b>：从底面看，绿 F 在上，蓝 B 在下。</li>
+              <li><b>L 橙面</b>：从左侧看，白 U 在上，绿 F 在右。</li>
+              <li><b>B 蓝面</b>：从背面看，白 U 在上，红 R 在左。</li>
+            </ol>
+          </details>
+        </div>
 
-      <div class="group">
-        <label for="beam">beam（束宽）</label>
+        <div class="palette-bar">
+          <span>纠错颜色</span>
+          <div class="palette">
+            <button class="swatch sel" data-color="U" style="background:#f7f7f7" title="白 U" aria-label="白色"></button>
+            <button class="swatch" data-color="R" style="background:#c41e3a" title="红 R" aria-label="红色"></button>
+            <button class="swatch" data-color="F" style="background:#009e60" title="绿 F" aria-label="绿色"></button>
+            <button class="swatch" data-color="D" style="background:#ffd500" title="黄 D" aria-label="黄色"></button>
+            <button class="swatch" data-color="L" style="background:#ff8c00" title="橙 L" aria-label="橙色"></button>
+            <button class="swatch" data-color="B" style="background:#0051ba" title="蓝 B" aria-label="蓝色"></button>
+          </div>
+        </div>
+
+        <div id="photo-progress" class="progress-line">
+          <span>已识别 0 / 6 面</span>
+          <div class="progress-track"><i id="photo-progress-bar"></i></div>
+        </div>
+
+        <div id="photo-faces" class="photo-faces"></div>
+
+        <div class="photo-actions">
+          <button id="btn-photo-validate" class="btn">检查整颗魔方</button>
+          <button id="btn-photo-preview" class="btn">3D 预览</button>
+          <button id="btn-photo-solve" class="btn primary">AI 完整求解</button>
+          <button id="btn-photo-demo" class="btn subtle">载入测试盘面</button>
+          <button id="btn-photo-clear" class="btn subtle">清空六面</button>
+        </div>
+        <div id="photo-result" class="status">请从 U 面开始拍摄。颜色投票不一致的格会显示黄色边框，可先选颜色再点格子纠正。</div>
+
+        <details class="calibration-card">
+          <summary>实物朝向校准方法</summary>
+          <p>把复原魔方做一次 <code>R U R' U'</code>，按上面的朝向拍六面，再点击“3D 预览”。六个面的色块排列应与实物一致；若 3D 中某一面上下或左右镜像，用该面卡片上的“旋转”按钮纠正。</p>
+          <button id="btn-photo-calibrate" class="btn wide calibration-button">用已知状态自动比对六面</button>
+        </details>
+      </section>
+
+      <section id="custom-panel" class="panel hidden">
+        <div class="card">
+          <div class="card-title">手动编辑六面</div>
+          <p class="small-copy">先选颜色，再点击盘面格涂色。</p>
+          <div class="palette">
+            <button class="swatch sel" data-color="U" style="background:#f7f7f7" title="白"></button>
+            <button class="swatch" data-color="R" style="background:#c41e3a" title="红"></button>
+            <button class="swatch" data-color="F" style="background:#009e60" title="绿"></button>
+            <button class="swatch" data-color="D" style="background:#ffd500" title="黄"></button>
+            <button class="swatch" data-color="L" style="background:#ff8c00" title="橙"></button>
+            <button class="swatch" data-color="B" style="background:#0051ba" title="蓝"></button>
+          </div>
+          <div class="net"></div>
+          <div class="button-row two">
+            <button id="btn-validate" class="btn">检查合法性</button>
+            <button id="btn-preview" class="btn">3D 预览</button>
+            <button id="btn-solve-facelet" class="btn primary">AI 完整求解</button>
+          </div>
+          <div id="facelet-result" class="status"></div>
+        </div>
+      </section>
+
+      <section id="solution-panel" class="card solution-panel hidden">
+        <div class="solution-head">
+          <div>
+            <div class="card-title">解法已生成</div>
+            <p id="solution-summary" class="small-copy">请选择演示方式。</p>
+          </div>
+          <span id="solution-length" class="solution-count">0 步</span>
+        </div>
+        <div id="solution-moves" class="solution-moves"></div>
+
+        <div class="demo-choice">
+          <div class="demo-option">
+            <div class="demo-option-title">直接演示</div>
+            <p class="small-copy">设置每步速度后，一次播放完整复原过程。</p>
+            <label for="demo-speed">每步速度：<span id="demo-speed-val">0.5</span> s/步</label>
+            <input id="demo-speed" type="range" min="100" max="5000" step="100" value="500" />
+            <button id="btn-demo-direct" class="btn primary wide">▶ 直接演示完整复原</button>
+          </div>
+          <div class="demo-option">
+            <div class="demo-option-title">逐步示范</div>
+            <p class="small-copy">先回到待复原状态，之后每点一次只执行一步。</p>
+            <button id="btn-demo-step-start" class="btn wide">进入逐步示范</button>
+            <div id="step-controls" class="step-controls hidden">
+              <div id="step-progress" class="step-progress">准备执行第 1 步</div>
+              <button id="btn-demo-next" class="btn primary wide">执行下一步</button>
+            </div>
+          </div>
+        </div>
+        <div id="solution-status" class="status">解法已准备好，但尚未开始演示。</div>
+      </section>
+
+      <section class="settings card compact">
+        <label for="beam">AI 束宽（beam）</label>
         <select id="beam">
-          <option value="1024">1024</option>
+          <option value="1024">1024 · 更快</option>
           <option value="2048">2048</option>
-          <option value="4096" selected>4096</option>
+          <option value="4096" selected>4096 · 推荐</option>
           <option value="5120">5120</option>
         </select>
-      </div>
+      </section>
 
-      <div class="group">
-        <label for="scramble-speed">打乱速度：<span id="scramble-speed-val">0.1</span> s/步</label>
-        <input type="range" id="scramble-speed" min="100" max="5000" step="100" value="100" />
-      </div>
-      <div class="group">
-        <label for="solve-speed">复原速度：<span id="solve-speed-val">0.2</span> s/步</label>
-        <input type="range" id="solve-speed" min="100" max="5000" step="100" value="200" />
-      </div>
+      <footer class="app-footer">
+        <div id="status" class="status">就绪。手机请连接同一 Wi-Fi 后使用电脑显示的局域网地址访问。</div>
+        <div id="lan-help" class="lan-help"></div>
+        <button id="btn-shutdown" class="btn danger wide">关闭网站服务</button>
+      </footer>
+    </aside>
 
-      <div class="group">
-        <label>手动转动（自己参与打乱）</label>
-        <div class="moves">
-          <button class="mv" data-move="U">U</button><button class="mv" data-move="U'">U'</button>
-          <button class="mv" data-move="D">D</button><button class="mv" data-move="D'">D'</button>
-          <button class="mv" data-move="L">L</button><button class="mv" data-move="L'">L'</button>
-          <button class="mv" data-move="R">R</button><button class="mv" data-move="R'">R'</button>
-          <button class="mv" data-move="F">F</button><button class="mv" data-move="F'">F'</button>
-          <button class="mv" data-move="B">B</button><button class="mv" data-move="B'">B'</button>
+    <main id="canvas-wrap" aria-label="魔方 3D 预览">
+      <div class="canvas-caption">
+        <strong id="canvas-mode-label">3D 预览</strong>
+        <span>单指拖动旋转视角</span>
+      </div>
+    </main>
+  </div>
+  <div id="camera-modal" class="camera-modal hidden" role="dialog" aria-modal="true" aria-labelledby="camera-title">
+    <div class="camera-sheet">
+      <div class="camera-header">
+        <div>
+          <strong id="camera-title">拍摄 U 面</strong>
+          <p id="camera-guide">把魔方外框铺满方框，九张贴纸分别落在九个格子中。</p>
         </div>
+        <button id="btn-camera-close" class="icon-button" aria-label="关闭相机">✕</button>
       </div>
-
-      <div class="group">
-        <button id="btn-custom" class="btn">🎨 自定义盘面</button>
+      <div id="camera-stage" class="camera-stage">
+        <video id="camera-video" autoplay playsinline muted></video>
+        <div class="camera-grid" aria-hidden="true"></div>
+        <div id="camera-message" class="camera-message">正在打开后置相机...</div>
       </div>
-
-      <div id="custom-panel" class="group hidden">
-        <label>自定义盘面（对照手中魔方涂色）</label>
-        <div class="palette">
-          <button class="swatch sel" data-color="U" style="background:#f7f7f7" title="白"></button>
-          <button class="swatch" data-color="R" style="background:#c41e3a" title="红"></button>
-          <button class="swatch" data-color="F" style="background:#009e60" title="绿"></button>
-          <button class="swatch" data-color="D" style="background:#ffd500" title="黄"></button>
-          <button class="swatch" data-color="L" style="background:#ff8c00" title="橙"></button>
-          <button class="swatch" data-color="B" style="background:#0051ba" title="蓝"></button>
-        </div>
-        <div class="net"></div>
-        <div class="group">
-          <button id="btn-validate" class="btn">✔ 检查合法性</button>
-          <button id="btn-solve-facelet" class="btn primary">✨ 求解</button>
-          <button id="btn-preview" class="btn">🧊 预览 3D</button>
-          <button id="btn-close-custom" class="btn">关闭</button>
-        </div>
-        <div id="facelet-result" class="status"></div>
+      <p class="camera-tip">让 3×3 网格线落在贴纸接缝附近；不要把手、阴影或反光放进格子。</p>
+      <div class="camera-controls">
+        <button id="btn-camera-file" class="btn">相册 / 系统相机</button>
+        <button id="btn-camera-switch" class="btn">切换镜头</button>
+        <button id="btn-camera-shoot" class="btn primary">拍照并统计颜色</button>
       </div>
-
-      <div class="group">
-        <button id="btn-shutdown" class="btn danger">🛑 关闭网站</button>
-      </div>
-
-      <div class="group">
-        <div id="status" class="status">就绪（可拖动视角 / 打乱 / 复原）</div>
-      </div>
-      <div class="hint">
-        提示：拖动鼠标旋转视角；「随机打乱」或「手动转动」打乱后再点「复原」；「自定义盘面」可对照手中魔方涂色后求解。
-      </div>
+      <input id="camera-file-input" class="file-input" type="file" accept="image/*" capture="environment" />
     </div>
-    <div id="canvas-wrap"></div>
   </div>
   <script type="module" src="/ui/app.js"></script>
 </body>

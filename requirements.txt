@@ -1,3 +1,9 @@
 torch>=2.11
+torchvision>=0.26
 numpy
+Pillow>=10
 kociemba
+fastapi>=0.110
+uvicorn>=0.30
+python-multipart>=0.0.9
+opencv-python-headless>=4.9
